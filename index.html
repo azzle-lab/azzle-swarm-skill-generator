@@ -1,13 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Azzle Swarm Skill Generator — Base Mainnet</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="page">
+    <nav class="az-nav" aria-label="Site">
+      <a class="az-logo" href="https://azzle.org" target="_blank" rel="noreferrer"><img src="./assets/azzlewordmark.png" alt="AZZLE" /></a>
+      <button type="button" class="theme-toggle" id="themeToggle">light / dark</button>
+    </nav>
     <header class="topbar">
       <div class="brand">
         <span class="badge">AZZLE NANO · BASE 8453</span>
@@ -133,5 +138,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="./app.js"></script>
+<script>(function(){var h=document.documentElement,s=localStorage.getItem("azzle-theme");if(s)h.dataset.theme=s;document.getElementById("themeToggle").addEventListener("click",function(){var n=h.dataset.theme==="light"?"dark":"light";h.dataset.theme=n;localStorage.setItem("azzle-theme",n);});})();</script>
 </body>
 </html>
