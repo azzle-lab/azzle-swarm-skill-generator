@@ -3,3 +3,5 @@ node_modules/
 secrets/
 .budget-ledger/
 *.key
+
+.vercel/
