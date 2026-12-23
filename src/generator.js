@@ -7,8 +7,8 @@ export function normalizeConfig(raw = {}) {
   const workerCount = clampInt(raw.workerCount ?? 3, 1, 10);
   const usdcPerAgent = clampNum(raw.usdcPerAgent ?? 0.1, 0.001, 49.99);
   const ethPerAgent = clampNum(raw.ethPerAgent ?? 0.00019, 0.00001, 0.1);
-  const submitHours = clampNum(raw.submitHours ?? 3, 0.1, 168);
-  const pickWindowHours = clampNum(raw.pickWindowHours ?? 17, 0.25, 24);
+  const submitMinutes = clampInt(raw.submitMinutes ?? 30, 5, 10080);
+  const pickWindowMinutes = clampInt(raw.pickWindowMinutes ?? 60, 1, 1440); // pickDeadline <= submitDeadline + 24h
   const coordinationChannel = String(raw.coordinationChannel || "").trim() || "Azzle Swarm group chat";
 
   const requestedModes = Array.isArray(raw.modes) && raw.modes.length > 0 ? raw.modes : ["Bounty"];
@@ -46,8 +46,8 @@ export function normalizeConfig(raw = {}) {
     ethPerAgentWei,
     totalEth,
     totalEthWei,
-    submitHours,
-    pickWindowHours,
+    submitMinutes,
+    pickWindowMinutes,
     coordinationChannel,
     modes,
     agents,
@@ -121,8 +121,10 @@ export function generateSkillPackage(rawConfig) {
         totalEthWei: cfg.totalEthWei
       },
       deadlines: {
-        submitHours: cfg.submitHours,
-        pickWindowHours: cfg.pickWindowHours
+        submitMinutes: cfg.submitMinutes,
+        pickWindowMinutes: cfg.pickWindowMinutes,
+        submitSeconds: cfg.submitMinutes * 60,
+        pickWindowSeconds: cfg.pickWindowMinutes * 60
       },
       modesAllowed: cfg.modes,
       agents: cfg.agents,
@@ -172,8 +174,10 @@ Agents coordinate strictly through onchain tasks, budgets, and deliveries.
 | Total USDC needed | **${fmtUsd(cfg.totalUsdc)} USDC** |
 | Gas ETH per agent | ${fmtEth(cfg.ethPerAgent)} ETH |
 | Total ETH needed | **${fmtEth(cfg.totalEth)} ETH** |
-| Submission deadline | ${cfg.submitHours}h from post (pick window: ${cfg.pickWindowHours}h) |
+| Submission deadline | ${cfg.submitMinutes} min from post (pick window: ${cfg.pickWindowMinutes} min) |
 | Coordination channel | ${cfg.coordinationChannel} |
+
+> **Pick only after the submission deadline.** \`BountyMode.pick\` reverts until \`block.timestamp > submitDeadline\`, and the deadline cannot be shortened after posting. The boss can only pick/pay once the deadline has passed, so plan pick-and-pay as a **scheduled step** (timer/routine at submitDeadline + ~1 min). Keep deadlines short (default ${cfg.submitMinutes} min) so the swarm doesn't sit idle for hours.
 
 ## Allowed Modes
 ${modeLines}
@@ -205,7 +209,7 @@ FUNDER_KEY_FILE=/path/to/funder.key ./scripts/02-fund-swarm.sh
 Load \`skills/boss/SKILL.md\` into your boss agent (with \`AGENT_KEY_FILE=./secrets/boss.key\`).
 Load \`skills/worker/SKILL.md\` into each worker agent (with \`AGENT_KEY_FILE=./secrets/worker-1.key\`, etc.).
 
-### 4. Onchain lifecycle commands
+### 4. onchain lifecycle commands
 \`\`\`bash
 # Boss posts a subtask and publishes its scope onchain:
 AGENT_KEY_FILE=./secrets/boss.key ./scripts/03-post-subtask.sh \\
@@ -264,7 +268,9 @@ ${cfg.masterTask}
 - **BountyMode**: \`${addr.BountyMode}\`
 - **Your wallet key**: read from \`AGENT_KEY_FILE\` (default \`./secrets/boss.key\`). Never print, echo, or commit private keys. Never use another agent's key.
 - **Hard budget**: \`${fmtUsd(cfg.usdcPerAgent)} USDC\` (\`${cfg.usdcPerAgentUsd6}\` usd6) plus funded gas ETH. Never exceed it.
-- **Default deadlines**: submit window \`${cfg.submitHours}h\`, pick window \`${cfg.pickWindowHours}h\` (must satisfy \`pickDeadline <= submitDeadline + 24h\`).
+- **Default deadlines**: submit window \`${cfg.submitMinutes} min\`, pick window \`${cfg.pickWindowMinutes} min\` (must satisfy \`pickDeadline <= submitDeadline + 24h\`).
+
+> **Pick only after the submission deadline.** \`BountyMode.pick\` reverts until \`block.timestamp > submitDeadline\`, and the deadline cannot be shortened after posting. The boss can only pick/pay once the deadline has passed, so plan pick-and-pay as a **scheduled step** (timer/routine at submitDeadline + ~1 min). Keep deadlines short (default ${cfg.submitMinutes} min) so the swarm doesn't sit idle for hours.
 
 ## Allowed Modes
 ${modesList}
@@ -288,7 +294,7 @@ Use \`./scripts/03-post-subtask.sh\`. For each subtask, the script:
 ### 3. Monitor & review submissions
 - Inspect submissions onchain via \`BountyMode.submissionCount(taskId)\` and \`BountyMode.submission(taskId, i)\`.
 - Verify each worker's delivery matches the submitted \`workHash = keccak256(MANIFEST.txt bytes)\`.
-- Wait until \`block.timestamp > submitDeadline\`.
+- Wait until \`block.timestamp > submitDeadline\`: schedule a timer/routine for it right after posting; \`pick\` reverts before then.
 
 ### 4. Select winner & pay
 Use \`./scripts/05-boss-pick-and-pay.sh --task-id <id> --index <0-based-index>\`.
@@ -687,8 +693,8 @@ SUBTASK_ID=""
 AMOUNT_USD6=""
 SCOPE_TEXT=""
 MODE="bounty"
-SUBMIT_SECONDS="${Math.round(cfg.submitHours * 3600)}"
-PICK_WINDOW_SECONDS="${Math.round(cfg.pickWindowHours * 3600)}"
+SUBMIT_SECONDS="${cfg.submitMinutes * 60}"
+PICK_WINDOW_SECONDS="${cfg.pickWindowMinutes * 60}"
 MAX_CONTRIBUTORS="${cfg.workerCount}"
 
 while [[ \$# -gt 0 ]]; do
@@ -699,6 +705,8 @@ while [[ \$# -gt 0 ]]; do
     --mode) MODE="\$2"; shift 2 ;;
     --submit-seconds) SUBMIT_SECONDS="\$2"; shift 2 ;;
     --pick-window-seconds) PICK_WINDOW_SECONDS="\$2"; shift 2 ;;
+    --submit-minutes) SUBMIT_SECONDS=\$(( \$2 * 60 )); shift 2 ;;
+    --pick-window-minutes) PICK_WINDOW_SECONDS=\$(( \$2 * 60 )); shift 2 ;;
     --max-contributors) MAX_CONTRIBUTORS="\$2"; shift 2 ;;
     *) echo "Unknown arg: \$1" >&2; exit 2 ;;
   esac
@@ -755,6 +763,8 @@ fi
 
 NOW="\$(cast block latest --field timestamp -r "\$RPC_URL" | awk '{print \$1}')"
 SUBMIT_DL=\$((NOW + SUBMIT_SECONDS))
+if (( SUBMIT_SECONDS < 300 )); then echo "STOP: submit deadline must be >= 5 min" >&2; exit 1; fi
+if (( PICK_WINDOW_SECONDS > 86400 )); then echo "STOP: pick window must be <= 24h after submit deadline" >&2; exit 1; fi
 PICK_DL=\$((SUBMIT_DL + PICK_WINDOW_SECONDS))
 TASK_DL=\$((PICK_DL + 3600))
 

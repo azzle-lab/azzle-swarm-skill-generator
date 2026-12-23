@@ -50,8 +50,8 @@ function readFormConfig() {
     workerCount: Number(document.getElementById("workerCount").value),
     usdcPerAgent: Number(document.getElementById("usdcPerAgent").value),
     ethPerAgent: Number(document.getElementById("ethPerAgent").value),
-    submitHours: Number(document.getElementById("submitHours").value),
-    pickWindowHours: Number(document.getElementById("pickWindowHours").value),
+    submitMinutes: Number(document.getElementById("submitMinutes").value),
+    pickWindowMinutes: Number(document.getElementById("pickWindowMinutes").value),
     coordinationChannel: document.getElementById("coordinationChannel").value,
     modes: checkedModes.length ? checkedModes : ["Bounty"]
   };

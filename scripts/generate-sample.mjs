@@ -10,8 +10,8 @@ const pkg = generateSkillPackage({
   workerCount: 2,
   usdcPerAgent: 0.10,
   ethPerAgent: 0.00019,
-  submitHours: 1,
-  pickWindowHours: 4,
+  submitMinutes: 30,
+  pickWindowMinutes: 60,
   coordinationChannel: "Azzle Swarm group chat",
   modes: ["Bounty", "Swarm"]
 });
