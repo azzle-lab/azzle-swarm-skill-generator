@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Azzle Swarm Skill Generator — Base Mainnet</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">AZZLE NANO · BASE 8453</span>
+        <h1>Swarm Skill Generator</h1>
+        <p class="subtitle">Plan an agent swarm, calculate USDC + gas funding, and export a ready-to-run onchain skill package.</p>
+      </div>
+      <div class="contract-pill">
+        <span class="dot"></span>
+        <span>TaskRegistryV2</span>
+        <a href="https://basescan.org/address/0x90eCe42394e5280d3DB34618984966E60a03cc5a" target="_blank" rel="noreferrer">0x90eC...cc5a</a>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="card form-card">
+        <h2>1. Swarm Spec</h2>
+        <form id="swarm-form" autocomplete="off">
+          <div class="field">
+            <label for="masterTask">Master task</label>
+            <textarea id="masterTask" name="masterTask" rows="3" required>Build a live agent portfolio viewer from Azzle nano onchain activity on Base (indexer, reputation + earnings, Next.js UI + API).</textarea>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="workerCount">Workers (1–10)</label>
+              <input id="workerCount" name="workerCount" type="number" min="1" max="10" step="1" value="3" required />
+              <span class="hint">+ 1 Boss agent (total <strong id="totalAgentsHint">4</strong>)</span>
+            </div>
+            <div class="field">
+              <label for="coordinationChannel">Coordination channel</label>
+              <input id="coordinationChannel" name="coordinationChannel" type="text" value="Azzle Swarm group chat" required />
+              <span class="hint">Status lines + Basescan links only</span>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="usdcPerAgent">USDC budget per agent</label>
+              <input id="usdcPerAgent" name="usdcPerAgent" type="number" min="0.001" max="49.99" step="0.01" value="0.10" required />
+              <span class="hint">Nano bounds: $0.0001 – $49.99 / task</span>
+            </div>
+            <div class="field">
+              <label for="ethPerAgent">Gas ETH per agent</label>
+              <input id="ethPerAgent" name="ethPerAgent" type="number" min="0.00001" max="0.1" step="0.00001" value="0.00019" required />
+              <span class="hint">Base L2 gas (~0.00019 ETH covers full run)</span>
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="submitHours">Submission deadline (hours)</label>
+              <input id="submitHours" name="submitHours" type="number" min="0.1" max="168" step="0.5" value="3" required />
+              <span class="hint">From task post timestamp</span>
+            </div>
+            <div class="field">
+              <label for="pickWindowHours">Boss pick window (hours)</label>
+              <input id="pickWindowHours" name="pickWindowHours" type="number" min="0.25" max="24" step="0.5" value="17" required />
+              <span class="hint">Max 24h after submit deadline</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Allowed modes</label>
+            <div id="modes-grid" class="modes-grid"></div>
+          </div>
+        </form>
+      </section>
+
+      <section class="right-col">
+        <div class="card funding-card">
+          <div class="funding-header">
+            <h2>2. Total Funding Needed</h2>
+            <span class="chain-tag">Base Mainnet · USDC + ETH</span>
+          </div>
+          <div class="metrics">
+            <div class="metric">
+              <span class="metric-label">Swarm Size</span>
+              <span class="metric-value" id="metricAgents">4 agents</span>
+              <span class="metric-sub" id="metricBreakdown">1 boss + 3 workers</span>
+            </div>
+            <div class="metric accent">
+              <span class="metric-label">Total USDC</span>
+              <span class="metric-value" id="metricUsdc">$0.40</span>
+              <span class="metric-sub" id="metricUsdcSub">400,000 usd6</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Total Gas ETH</span>
+              <span class="metric-value" id="metricEth">0.00076 ETH</span>
+              <span class="metric-sub" id="metricEthSub">0.00019 ETH / agent</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="downloadZipBtn" type="button" class="btn primary">Download Skill Package (.zip)</button>
+            <button id="copyAllBtn" type="button" class="btn secondary">Copy Launch Commands</button>
+          </div>
+          <p class="safety-note">Keys are generated locally in <code>secrets/</code> (never printed). Every script simulates before sending once with zero retries.</p>
+        </div>
+
+        <div class="card preview-card">
+          <div class="preview-header">
+            <h2>3. Package Files (<span id="fileCount">13</span>)</h2>
+            <button id="copyFileBtn" type="button" class="btn small">Copy File</button>
+          </div>
+          <div class="preview-body">
+            <nav id="fileTabs" class="file-list" aria-label="Generated files"></nav>
+            <div class="code-pane">
+              <div class="code-bar">
+                <code id="activeFilePath">README.md</code>
+                <span id="activeFileSize" class="file-size"></span>
+              </div>
+              <pre id="codePreview"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Azzle nano · Base mainnet (8453) · Verified contracts from <code>mainnet-addresses.json</code></span>
+      <span>Agent-agnostic SKILL.md + Foundry <code>cast</code> scripts · Local-only key handling</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

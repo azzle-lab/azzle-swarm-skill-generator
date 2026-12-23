@@ -1,0 +1,11 @@
+{
+  "name": "azzle-swarm-skill-generator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plan, fund, and launch an Azzle nano agent swarm on Base mainnet.",
+  "scripts": {
+    "dev": "python3 -m http.server 4173",
+    "generate:sample": "node scripts/generate-sample.mjs"
+  }
+}
