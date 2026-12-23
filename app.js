@@ -37,7 +37,8 @@ function renderModes() {
       recompute();
     });
     const textWrap = document.createElement("span");
-    textWrap.innerHTML = '<span class="mode-name">' + m.id + '</span><span class="mode-desc">' + m.contractName + '</span>';
+    label.title = m.summary + " (" + m.cliSubcommands + ")";
+    textWrap.innerHTML = '<span class="mode-name">' + m.id + '</span><span class="mode-desc">' + m.summary + '</span>';
     label.append(input, textWrap);
     modesGrid.append(label);
   }

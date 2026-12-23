@@ -13,7 +13,7 @@ const pkg = generateSkillPackage({
   submitMinutes: 30,
   pickWindowMinutes: 60,
   coordinationChannel: "Azzle Swarm group chat",
-  modes: ["Bounty", "Swarm"]
+  modes: ["Bounty", "Swarm", "Duel", "RedTeam", "SuccessBet", "AscendingAuction"]
 });
 
 for (const f of pkg.files) {

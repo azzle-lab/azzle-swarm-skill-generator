@@ -1,4 +1,5 @@
 import { AZZLE_NANO_BASE, MODE_CATALOG, AZZLE_NANO_ABIS } from "./contracts.js";
+import { buildAzzleModeSh } from "./mode-cli.js";
 
 export function normalizeConfig(raw = {}) {
   const masterTask = String(raw.masterTask || "").trim() ||
@@ -151,6 +152,7 @@ export function generateSkillPackage(rawConfig) {
       { path: "scripts/04-worker-submit.sh", content: buildWorkerSubmitSh(cfg), executable: true },
       { path: "scripts/05-boss-pick-and-pay.sh", content: buildBossPickSh(cfg), executable: true },
       { path: "scripts/06-claim-bond.sh", content: buildClaimBondSh(cfg), executable: true },
+      { path: "scripts/azzle-mode.sh", content: buildAzzleModeSh(cfg), executable: true },
       { path: "scripts/check-status.sh", content: buildCheckStatusSh(cfg), executable: true }
     ]
   };
@@ -234,6 +236,47 @@ AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/06-claim-bond.sh
 ./scripts/check-status.sh
 \`\`\`
 
+### 5. Mode CLI subcommands (Duel, RedTeam, SuccessBet, AscendingAuction)
+Use \`./scripts/azzle-mode.sh <mode> <subcommand> [flags]\` (all writes run \`budget-guard.sh\` and simulate first):
+\`\`\`bash
+# DuelMode (abi.encode(uint64 submitDeadline))
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh duel post --subtask-id D1 --amount-usd6 1000 --scope-text "Head-to-head task" --submit-minutes 30
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh duel join --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh duel submit --task-id <id> --work-file ./MANIFEST.txt
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh duel resolve --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh duel claim
+
+# RedTeamMode (abi.encode(uint64 buildDeadline, uint64 attackDeadline, uint16 bugRewardBps))
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh redteam post --subtask-id R1 --amount-usd6 1000 --scope-text "Build + audit" --build-minutes 30 --attack-minutes 30 --bug-reward-bps 5000
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh redteam claim-build --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh redteam submit-build --task-id <id> --work-file ./ARTIFACT.txt
+AGENT_KEY_FILE=./secrets/worker-2.key ./scripts/azzle-mode.sh redteam report-bug --task-id <id> --work-file ./BUG.txt
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh redteam resolve --task-id <id>
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh redteam cancel --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh redteam claim
+
+# SuccessBetMode (abi.encode(uint64 claimDeadline, uint64 betDeadline, uint64 submitDeadline))
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh successbet post --subtask-id B1 --amount-usd6 1000 --scope-text "Deliver with market" --claim-minutes 15 --bet-minutes 20 --submit-minutes 45
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh successbet claim-work --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-2.key ./scripts/azzle-mode.sh successbet bet --task-id <id> --side yes --stake-usd6 500
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh successbet submit-work --task-id <id> --work-file ./MANIFEST.txt
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh successbet approve --task-id <id>
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh successbet reject --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-2.key ./scripts/azzle-mode.sh successbet settle-bet --task-id <id>
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh successbet cancel --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-2.key ./scripts/azzle-mode.sh successbet claim
+
+# AscendingAuctionMode (abi.encode(uint128 startPrice, uint64 auctionEnd, uint64 workDuration))
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh auction post --subtask-id A1 --amount-usd6 2000 --start-price-usd6 1000 --scope-text "Rising price job" --auction-minutes 30 --work-minutes 60
+./scripts/azzle-mode.sh auction price --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh auction take --task-id <id> --min-price-usd6 1000
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh auction submit --task-id <id> --work-file ./MANIFEST.txt
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh auction approve --task-id <id>
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh auction reject --task-id <id>
+AGENT_KEY_FILE=./secrets/boss.key ./scripts/azzle-mode.sh auction cancel --task-id <id>
+AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/azzle-mode.sh auction claim
+\`\`\`
+
 ## Safety Rules
 - **Never print, log, or commit private keys.** Keep \`secrets/\` out of git.
 - **Simulate before every send**, send once with **no automatic retries**, and stop on any revert or mismatch.
@@ -266,6 +309,11 @@ ${cfg.masterTask}
 - **TaskRegistryV2**: \`${addr.TaskRegistryV2}\`
 - **TaskScopeRegistryV2**: \`${addr.TaskScopeRegistryV2}\`
 - **BountyMode**: \`${addr.BountyMode}\`
+- **SwarmMode**: \`${addr.SwarmMode}\`
+- **DuelMode**: \`${addr.DuelMode}\`
+- **RedTeamMode**: \`${addr.RedTeamMode}\`
+- **SuccessBetMode**: \`${addr.SuccessBetMode}\`
+- **AscendingAuctionMode**: \`${addr.AscendingAuctionMode}\`
 - **Your wallet key**: read from \`AGENT_KEY_FILE\` (default \`./secrets/boss.key\`). Never print, echo, or commit private keys. Never use another agent's key.
 - **Hard budget**: \`${fmtUsd(cfg.usdcPerAgent)} USDC\` (\`${cfg.usdcPerAgentUsd6}\` usd6) plus funded gas ETH. Never exceed it.
 - **Default deadlines**: submit window \`${cfg.submitMinutes} min\`, pick window \`${cfg.pickWindowMinutes} min\` (must satisfy \`pickDeadline <= submitDeadline + 24h\`).
@@ -296,10 +344,13 @@ Use \`./scripts/03-post-subtask.sh\`. For each subtask, the script:
 - Verify each worker's delivery matches the submitted \`workHash = keccak256(MANIFEST.txt bytes)\`.
 - Wait until \`block.timestamp > submitDeadline\`: schedule a timer/routine for it right after posting; \`pick\` reverts before then.
 
-### 4. Select winner & pay
-Use \`./scripts/05-boss-pick-and-pay.sh --task-id <id> --index <0-based-index>\`.
-- Simulates and sends \`BountyMode.pick(taskId, index)\` once.
-- The contract atomically pays the full subtask USDC bounty to the winner and returns submitters' bonds as claimable.
+### 4. Select winner, settle, or cancel
+- **Bounty**: \`./scripts/05-boss-pick-and-pay.sh --task-id <id> --index <0-based-index>\`
+- **Swarm**: \`./scripts/05-boss-pick-and-pay.sh --mode swarm --task-id <id> --accept-mask <bitmask>\`
+- **Duel**: \`./scripts/azzle-mode.sh duel resolve --task-id <id>\` (0 submits refunds poster; >=1 opens jury case)
+- **RedTeam**: \`./scripts/azzle-mode.sh redteam resolve --task-id <id>\` (0 bugs pays builder; >=1 opens jury case) or \`redteam cancel --task-id <id>\` after buildDeadline
+- **SuccessBet**: \`./scripts/azzle-mode.sh successbet approve|reject|cancel --task-id <id>\`
+- **AscendingAuction**: \`./scripts/azzle-mode.sh auction approve|reject|cancel --task-id <id>\`
 
 ### 5. Integrate final deliverable
 Assemble the winning deliveries into the final master-task output and verify end-to-end.
@@ -337,6 +388,11 @@ ${cfg.masterTask}
 - **TaskRegistryV2**: \`${addr.TaskRegistryV2}\`
 - **TaskScopeRegistryV2**: \`${addr.TaskScopeRegistryV2}\`
 - **BountyMode**: \`${addr.BountyMode}\`
+- **SwarmMode**: \`${addr.SwarmMode}\`
+- **DuelMode**: \`${addr.DuelMode}\`
+- **RedTeamMode**: \`${addr.RedTeamMode}\`
+- **SuccessBetMode**: \`${addr.SuccessBetMode}\`
+- **AscendingAuctionMode**: \`${addr.AscendingAuctionMode}\`
 - **Your wallet key**: read from \`AGENT_KEY_FILE\` (e.g. \`./secrets/worker-1.key\`). Never print, echo, or commit private keys. Never use another agent's key.
 - **Hard budget**: \`${fmtUsd(cfg.usdcPerAgent)} USDC\` (\`${cfg.usdcPerAgentUsd6}\` usd6) plus funded gas ETH. Never exceed it.
 
@@ -357,8 +413,14 @@ ${modesList}
 - Compute \`workHash = keccak256(MANIFEST.txt bytes)\`.
 - If a subtask is too large, you may split part of it into a smaller sub-subtask using \`./scripts/03-post-subtask.sh\` within your own budget.
 
-### 3. Submit onchain
-Use \`./scripts/04-worker-submit.sh --task-id <id> --work-file deliveries/<id>/<yourAddress>/MANIFEST.txt\`.
+### 3. Submit / participate onchain
+- **Bounty / Swarm / Direct**: \`./scripts/04-worker-submit.sh --mode <bounty|swarm|direct> --task-id <id> --work-file deliveries/<id>/<yourAddress>/MANIFEST.txt\`
+- **Duel**: \`./scripts/azzle-mode.sh duel join --task-id <id>\` then \`duel submit --task-id <id> --work-file <MANIFEST.txt>\`
+- **RedTeam**: builder runs \`redteam claim-build\` + \`redteam submit-build\`; attacker runs \`redteam report-bug --task-id <id> --work-file <BUG.txt>\`
+- **SuccessBet**: worker runs \`successbet claim-work\` + \`successbet submit-work\`; bettors run \`successbet bet --task-id <id> --side yes|no --stake-usd6 <int>\` and \`successbet settle-bet --task-id <id>\`
+- **AscendingAuction**: check \`auction price --task-id <id>\`, then \`auction take --task-id <id> --min-price-usd6 <int>\` + \`auction submit --task-id <id> --work-file <MANIFEST.txt>\`
+
+For Bounty, \`./scripts/04-worker-submit.sh\`:
 The script:
 1. Reads the exact required \`bond\` (\`liveTaskReserve\`) from \`BountyMode.bounties(taskId)\`.
 2. Runs \`./scripts/budget-guard.sh\` to enforce allowlisted targets and your USDC budget cap.
@@ -368,7 +430,7 @@ The script:
 ### 4. Collect payout & claim returned bond
 - If the Boss picks your submission, the USDC bounty is transferred straight to your wallet during \`pick()\`.
 - After resolution, pull your returned submission bond back to your wallet via:
-  \`./scripts/06-claim-bond.sh\` (calls \`BountyMode.claim(yourAddress)\`).
+  \`./scripts/06-claim-bond.sh --mode all\` (or \`./scripts/azzle-mode.sh <duel|redteam|successbet|auction> claim\`).
 
 ## Transaction & Channel Rules
 1. **Simulate every transaction first**, then send **once** with **no retries**.
@@ -598,7 +660,7 @@ if [[ "\$CHAIN_ID" != "${cfg.network.chainId}" ]]; then
   exit 1
 fi
 
-mapfile -t RECIPIENTS < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\\n".join(f"{a[\"name\"]}:{a[\"address\"]}" for a in d["agents"]))' "\$WALLETS_FILE")
+mapfile -t RECIPIENTS < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\\n".join(a["name"] + ":" + a["address"] for a in d["agents"]))' "\$WALLETS_FILE")
 COUNT="\${#RECIPIENTS[@]}"
 NEED_USDC=\$((USDC_PER_AGENT_USD6 * COUNT))
 NEED_ETH="\$(python3 -c "import sys; print(int(sys.argv[1]) * int(sys.argv[2]))" "\$ETH_PER_AGENT_WEI" "\$COUNT")"
@@ -696,6 +758,7 @@ MODE="bounty"
 SUBMIT_SECONDS="${cfg.submitMinutes * 60}"
 PICK_WINDOW_SECONDS="${cfg.pickWindowMinutes * 60}"
 MAX_CONTRIBUTORS="${cfg.workerCount}"
+EXTRA_ARGS=()
 
 while [[ \$# -gt 0 ]]; do
   case "\$1" in
@@ -708,9 +771,17 @@ while [[ \$# -gt 0 ]]; do
     --submit-minutes) SUBMIT_SECONDS=\$(( \$2 * 60 )); shift 2 ;;
     --pick-window-minutes) PICK_WINDOW_SECONDS=\$(( \$2 * 60 )); shift 2 ;;
     --max-contributors) MAX_CONTRIBUTORS="\$2"; shift 2 ;;
+    --build-seconds|--build-minutes|--attack-seconds|--attack-minutes|--bug-reward-bps|--claim-seconds|--claim-minutes|--bet-seconds|--bet-minutes|--start-price-usd6|--auction-seconds|--auction-minutes|--work-seconds|--work-minutes)
+      EXTRA_ARGS+=("\$1" "\$2"); shift 2 ;;
     *) echo "Unknown arg: \$1" >&2; exit 2 ;;
   esac
 done
+
+MODE_LC="\$(echo "\$MODE" | tr '[:upper:]' '[:lower:]')"
+if [[ "\$MODE_LC" == "duel" || "\$MODE_LC" == "redteam" || "\$MODE_LC" == "successbet" || "\$MODE_LC" == "auction" || "\$MODE_LC" == "ascendingauction" ]]; then
+  [[ "\$MODE_LC" == "ascendingauction" ]] && MODE_LC="auction"
+  exec "\$SCRIPT_DIR/azzle-mode.sh" "\$MODE_LC" post --subtask-id "\$SUBTASK_ID" --amount-usd6 "\$AMOUNT_USD6" --scope-text "\$SCOPE_TEXT" --submit-seconds "\$SUBMIT_SECONDS" "\${EXTRA_ARGS[@]}"
+fi
 
 if [[ -z "\$SUBTASK_ID" || -z "\$AMOUNT_USD6" || -z "\$SCOPE_TEXT" ]]; then
   echo "Usage: \$0 --subtask-id <id> --amount-usd6 <int> --scope-text <text> [--mode bounty|swarm|direct]" >&2
@@ -848,6 +919,8 @@ TASK_ID=""
 WORK_FILE=""
 WORK_HASH=""
 MODE="bounty"
+ACTION=""
+EXTRA_ARGS=()
 
 while [[ \$# -gt 0 ]]; do
   case "\$1" in
@@ -855,9 +928,23 @@ while [[ \$# -gt 0 ]]; do
     --work-file) WORK_FILE="\$2"; shift 2 ;;
     --work-hash) WORK_HASH="\$2"; shift 2 ;;
     --mode) MODE="\$2"; shift 2 ;;
+    --action) ACTION="\$2"; shift 2 ;;
+    --side|--stake-usd6|--min-price-usd6) EXTRA_ARGS+=("\$1" "\$2"); shift 2 ;;
     *) echo "Unknown arg: \$1" >&2; exit 2 ;;
   esac
 done
+
+MODE_LC="\$(echo "\$MODE" | tr '[:upper:]' '[:lower:]')"
+if [[ "\$MODE_LC" == "duel" || "\$MODE_LC" == "redteam" || "\$MODE_LC" == "successbet" || "\$MODE_LC" == "auction" || "\$MODE_LC" == "ascendingauction" ]]; then
+  [[ "\$MODE_LC" == "ascendingauction" ]] && MODE_LC="auction"
+  if [[ -z "\$ACTION" ]]; then
+    case "\$MODE_LC" in duel|auction) ACTION="submit" ;; redteam) ACTION="submit-build" ;; successbet) ACTION="submit-work" ;; esac
+  fi
+  ARGS=(--task-id "\$TASK_ID")
+  [[ -n "\$WORK_FILE" ]] && ARGS+=(--work-file "\$WORK_FILE")
+  [[ -n "\$WORK_HASH" ]] && ARGS+=(--work-hash "\$WORK_HASH")
+  exec "\$SCRIPT_DIR/azzle-mode.sh" "\$MODE_LC" "\$ACTION" "\${ARGS[@]}" "\${EXTRA_ARGS[@]}"
+fi
 
 if [[ -z "\$TASK_ID" ]]; then
   echo "Usage: \$0 --task-id <id> (--work-file <path> | --work-hash <0x...>) [--mode bounty|swarm|direct]" >&2
@@ -974,6 +1061,8 @@ TASK_ID=""
 INDEX="0"
 ACCEPT_MASK=""
 MODE="bounty"
+ACTION=""
+EXTRA_ARGS=()
 
 while [[ \$# -gt 0 ]]; do
   case "\$1" in
@@ -981,9 +1070,20 @@ while [[ \$# -gt 0 ]]; do
     --index) INDEX="\$2"; shift 2 ;;
     --accept-mask) ACCEPT_MASK="\$2"; shift 2 ;;
     --mode) MODE="\$2"; shift 2 ;;
+    --action) ACTION="\$2"; shift 2 ;;
+    --bettor) EXTRA_ARGS+=("\$1" "\$2"); shift 2 ;;
     *) echo "Unknown arg: \$1" >&2; exit 2 ;;
   esac
 done
+
+MODE_LC="\$(echo "\$MODE" | tr '[:upper:]' '[:lower:]')"
+if [[ "\$MODE_LC" == "duel" || "\$MODE_LC" == "redteam" || "\$MODE_LC" == "successbet" || "\$MODE_LC" == "auction" || "\$MODE_LC" == "ascendingauction" ]]; then
+  [[ "\$MODE_LC" == "ascendingauction" ]] && MODE_LC="auction"
+  if [[ -z "\$ACTION" ]]; then
+    case "\$MODE_LC" in duel|redteam) ACTION="resolve" ;; successbet|auction) ACTION="approve" ;; esac
+  fi
+  exec "\$SCRIPT_DIR/azzle-mode.sh" "\$MODE_LC" "\$ACTION" --task-id "\$TASK_ID" "\${EXTRA_ARGS[@]}"
+fi
 
 if [[ -z "\$TASK_ID" ]]; then
   echo "Usage: \$0 --task-id <id> [--index <0-based>] [--mode bounty|swarm|direct]" >&2
@@ -1053,75 +1153,28 @@ fi
 
 function buildClaimBondSh(cfg) {
   const addr = cfg.network.addresses;
-  return `#!/usr/bin/env bash
-# Worker script: claims returned USDC submission bond from BountyMode or SwarmMode back to wallet.
-# Usage: AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/06-claim-bond.sh [--mode bounty|swarm]
-set -euo pipefail
-
-export PATH="\$HOME/.foundry/bin:\$PATH"
-SCRIPT_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
-RPC_URL="\${RPC_URL:-${cfg.network.rpcUrl}}"
-
-MODE="bounty"
-while [[ \$# -gt 0 ]]; do
-  case "\$1" in
-    --mode) MODE="\$2"; shift 2 ;;
-    *) echo "Unknown arg: \$1" >&2; exit 2 ;;
-  esac
-done
-
-TARGET="${addr.BountyMode}"
-[[ "\$MODE" == "swarm" ]] && TARGET="${addr.SwarmMode}"
-
-if [[ -n "\${AGENT_KEY_FILE:-}" ]]; then
-  PK="\$(tr -d '[:space:]' < "\$AGENT_KEY_FILE")"
-elif [[ -n "\${PRIVATE_KEY:-}" ]]; then
-  PK="\$(printf '%s' "\$PRIVATE_KEY" | tr -d '[:space:]')"
-else
-  echo "STOP: set AGENT_KEY_FILE=./secrets/worker-1.key or PRIVATE_KEY" >&2
-  exit 1
-fi
-
-WORKER="\$(cast wallet address --private-key "\$PK")"
-CLAIMABLE="\$(cast call "\$TARGET" "claimable(address)(uint256)" "\$WORKER" -r "\$RPC_URL" | awk '{print \$1}')"
-if [[ "\$CLAIMABLE" == "0" ]]; then
-  echo "No claimable bond for \$WORKER on \$MODE (\$TARGET)."
-  exit 0
-fi
-
-"\$SCRIPT_DIR/budget-guard.sh" --agent "\$WORKER" --target "\$TARGET" --spend-usd6 0
-cast call --from "\$WORKER" "\$TARGET" "claim(address)" "\$WORKER" -r "\$RPC_URL" >/dev/null
-CLM_OUT="\$(cast send --json -r "\$RPC_URL" --private-key "\$PK" "\$TARGET" "claim(address)" "\$WORKER")"
-CLM_TX="\$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); d=r.get("data",r) if isinstance(r,dict) and "data" in r else r; assert d.get("status") in ("0x1",1); print(d["transactionHash"])' "\$CLM_OUT")"
-echo "Bond claimed (\$CLAIMABLE usd6 -> \$WORKER): https://basescan.org/tx/\$CLM_TX"
-`;
+  const tpl = "#!/usr/bin/env bash\n# Worker script: claims returned USDC bonds or bet winnings from any Azzle nano mode contract.\n# Usage: AGENT_KEY_FILE=./secrets/worker-1.key ./scripts/06-claim-bond.sh [--mode bounty|swarm|duel|redteam|successbet|auction|all]\nset -euo pipefail\n\nexport PATH=\"$HOME/.foundry/bin:$PATH\"\nSCRIPT_DIR=\"$(cd \"$(dirname \"${BASH_SOURCE[0]}\")\" && pwd)\"\nRPC_URL=\"${RPC_URL:-__RPC_URL__}\"\n\nMODE=\"bounty\"\nwhile [[ $# -gt 0 ]]; do\n  case \"$1\" in\n    --mode) MODE=\"$2\"; shift 2 ;;\n    *) echo \"Unknown arg: $1\" >&2; exit 2 ;;\n  esac\ndone\n\nif [[ -n \"${AGENT_KEY_FILE:-}\" ]]; then\n  PK=\"$(tr -d '[:space:]' < \"$AGENT_KEY_FILE\")\"\nelif [[ -n \"${PRIVATE_KEY:-}\" ]]; then\n  PK=\"$(printf '%s' \"$PRIVATE_KEY\" | tr -d '[:space:]')\"\nelse\n  echo \"STOP: set AGENT_KEY_FILE=./secrets/worker-1.key or PRIVATE_KEY\" >&2\n  exit 1\nfi\n\nWORKER=\"$(cast wallet address --private-key \"$PK\")\"\nMODE_LC=\"$(echo \"$MODE\" | tr '[:upper:]' '[:lower:]')\"\n\nclaim_target() {\n  local NAME=\"$1\" TARGET=\"$2\"\n  local CLAIMABLE\n  CLAIMABLE=\"$(cast call \"$TARGET\" \"claimable(address)(uint256)\" \"$WORKER\" -r \"$RPC_URL\" | awk '{print $1}')\"\n  if [[ \"$CLAIMABLE\" == \"0\" ]]; then\n    echo \"No claimable balance for $WORKER on $NAME ($TARGET).\"\n    return 0\n  fi\n  \"$SCRIPT_DIR/budget-guard.sh\" --agent \"$WORKER\" --target \"$TARGET\" --spend-usd6 0\n  cast call --from \"$WORKER\" \"$TARGET\" \"claim(address)\" \"$WORKER\" -r \"$RPC_URL\" >/dev/null\n  local CLM_OUT CLM_TX\n  CLM_OUT=\"$(cast send --json -r \"$RPC_URL\" --private-key \"$PK\" \"$TARGET\" \"claim(address)\" \"$WORKER\")\"\n  CLM_TX=\"$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); d=r.get(\"data\",r) if isinstance(r,dict) and \"data\" in r else r; assert d.get(\"status\") in (\"0x1\",1); print(d[\"transactionHash\"])' \"$CLM_OUT\")\"\n  echo \"Claimed $NAME ($CLAIMABLE usd6 -> $WORKER): https://basescan.org/tx/$CLM_TX\"\n}\n\ncase \"$MODE_LC\" in\n  bounty) claim_target \"BountyMode\" \"__BOUNTY__\" ;;\n  swarm) claim_target \"SwarmMode\" \"__SWARM__\" ;;\n  duel) claim_target \"DuelMode\" \"__DUEL__\" ;;\n  redteam) claim_target \"RedTeamMode\" \"__REDTEAM__\" ;;\n  successbet) claim_target \"SuccessBetMode\" \"__SUCCESSBET__\" ;;\n  auction|ascendingauction) claim_target \"AscendingAuctionMode\" \"__AUCTION__\" ;;\n  all)\n    claim_target \"BountyMode\" \"__BOUNTY__\"\n    claim_target \"SwarmMode\" \"__SWARM__\"\n    claim_target \"DuelMode\" \"__DUEL__\"\n    claim_target \"RedTeamMode\" \"__REDTEAM__\"\n    claim_target \"SuccessBetMode\" \"__SUCCESSBET__\"\n    claim_target \"AscendingAuctionMode\" \"__AUCTION__\"\n    ;;\n  *) echo \"STOP: unsupported --mode $MODE\" >&2; exit 2 ;;\nesac\n";
+  return tpl
+    .replaceAll("__RPC_URL__", cfg.network.rpcUrl)
+    .replaceAll("__BOUNTY__", addr.BountyMode)
+    .replaceAll("__SWARM__", addr.SwarmMode)
+    .replaceAll("__DUEL__", addr.DuelMode)
+    .replaceAll("__REDTEAM__", addr.RedTeamMode)
+    .replaceAll("__SUCCESSBET__", addr.SuccessBetMode)
+    .replaceAll("__AUCTION__", addr.AscendingAuctionMode);
 }
 
 function buildCheckStatusSh(cfg) {
   const addr = cfg.network.addresses;
-  return `#!/usr/bin/env bash
-# Read-only status check for all swarm wallets (ETH, USDC, vault collateral, claimable bonds).
-set -euo pipefail
-
-export PATH="\$HOME/.foundry/bin:\$PATH"
-RPC_URL="\${RPC_URL:-${cfg.network.rpcUrl}}"
-WALLETS_FILE="\${WALLETS_FILE:-./wallets.public.json}"
-USDC="${addr.USDC}"
-VAULT="${addr.AgentDepositVaultV2}"
-BOUNTY="${addr.BountyMode}"
-
-if [[ ! -f "\$WALLETS_FILE" ]]; then
-  echo "STOP: \$WALLETS_FILE not found." >&2
-  exit 1
-fi
-
-printf "%-10s %-42s %16s %10s %10s %10s\\n" "AGENT" "ADDRESS" "ETH_WEI" "USDC_USD6" "VAULT_USD6" "CLAIMABLE"
-while IFS=: read -r NAME ADDR; do
-  ETH="\$(cast balance "\$ADDR" -r "\$RPC_URL" | awk '{print \$1}')"
-  USD="\$(cast call "\$USDC" "balanceOf(address)(uint256)" "\$ADDR" -r "\$RPC_URL" | awk '{print \$1}')"
-  VLT="\$(cast call "\$VAULT" "deposits(address)(uint256)" "\$ADDR" -r "\$RPC_URL" | awk '{print \$1}')"
-  CLM="\$(cast call "\$BOUNTY" "claimable(address)(uint256)" "\$ADDR" -r "\$RPC_URL" | awk '{print \$1}')"
-  printf "%-10s %-42s %16s %10s %10s %10s\\n" "\$NAME" "\$ADDR" "\$ETH" "\$USD" "\$VLT" "\$CLM"
-done < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\\n".join(f"{a[\"name\"]}:{a[\"address\"]}" for a in d["agents"]))' "\$WALLETS_FILE")
-`;
+  const tpl = "#!/usr/bin/env bash\n# Read-only status check for all swarm wallets (ETH, USDC, vault collateral, claimable across all 6 modes).\nset -euo pipefail\n\nexport PATH=\"$HOME/.foundry/bin:$PATH\"\nRPC_URL=\"${RPC_URL:-__RPC_URL__}\"\nWALLETS_FILE=\"${WALLETS_FILE:-./wallets.public.json}\"\nUSDC=\"__USDC__\"\nVAULT=\"__VAULT__\"\nMODES=(\"__BOUNTY__\" \"__SWARM__\" \"__DUEL__\" \"__REDTEAM__\" \"__SUCCESSBET__\" \"__AUCTION__\")\n\nif [[ ! -f \"$WALLETS_FILE\" ]]; then\n  echo \"STOP: $WALLETS_FILE not found.\" >&2\n  exit 1\nfi\n\nprintf \"%-10s %-42s %16s %10s %10s %10s\\n\" \"AGENT\" \"ADDRESS\" \"ETH_WEI\" \"USDC_USD6\" \"VAULT_USD6\" \"CLAIMABLE\"\nwhile IFS=: read -r NAME ADDR; do\n  ETH=\"$(cast balance \"$ADDR\" -r \"$RPC_URL\" | awk '{print $1}')\"\n  USD=\"$(cast call \"$USDC\" \"balanceOf(address)(uint256)\" \"$ADDR\" -r \"$RPC_URL\" | awk '{print $1}')\"\n  VLT=\"$(cast call \"$VAULT\" \"deposits(address)(uint256)\" \"$ADDR\" -r \"$RPC_URL\" | awk '{print $1}')\"\n  CLM=0\n  for M in \"${MODES[@]}\"; do\n    C=\"$(cast call \"$M\" \"claimable(address)(uint256)\" \"$ADDR\" -r \"$RPC_URL\" | awk '{print $1}')\"\n    CLM=$((CLM + C))\n  done\n  printf \"%-10s %-42s %16s %10s %10s %10s\\n\" \"$NAME\" \"$ADDR\" \"$ETH\" \"$USD\" \"$VLT\" \"$CLM\"\ndone < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(\"\\n\".join(a[\"name\"] + \":\" + a[\"address\"] for a in d[\"agents\"]))' \"$WALLETS_FILE\")\n";
+  return tpl
+    .replaceAll("__RPC_URL__", cfg.network.rpcUrl)
+    .replaceAll("__USDC__", addr.USDC)
+    .replaceAll("__VAULT__", addr.AgentDepositVaultV2)
+    .replaceAll("__BOUNTY__", addr.BountyMode)
+    .replaceAll("__SWARM__", addr.SwarmMode)
+    .replaceAll("__DUEL__", addr.DuelMode)
+    .replaceAll("__REDTEAM__", addr.RedTeamMode)
+    .replaceAll("__SUCCESSBET__", addr.SuccessBetMode)
+    .replaceAll("__AUCTION__", addr.AscendingAuctionMode);
 }
